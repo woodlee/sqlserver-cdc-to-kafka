@@ -21,6 +21,7 @@ from faster_fifo import Queue
 from .backfill_progress import BackfillProgressTracker, calculate_total_messages_to_process
 from .consumer import flush_ordered_operations, backfill_consumer_process
 from .kafka_utils import build_consumer_config, get_latest_lsn_from_all_changes_topic, get_lsn_and_command_id_at_offset
+from .utils import quote_fq_table_name
 from .logging_config import get_logger
 from .models import OrderedOperation, Progress, ReplayConfig
 from .progress import ProgressTracker
@@ -501,7 +502,7 @@ def _discover_foreign_keys(db_conn: pyodbc.Connection,
     parent_schema, parent_table, child_columns, parent_columns,
     delete_action, update_action.
     """
-    table_fq_names = [f'[{c.target_db_table_schema.strip()}].[{c.target_db_table_name.strip()}]'
+    table_fq_names = [quote_fq_table_name(c.target_db_table_schema, c.target_db_table_name)
                       for c in replay_configs]
 
     # Build OBJECT_ID list for the WHERE clause
@@ -706,7 +707,7 @@ def run_redo_from_beginning_mode(opts: argparse.Namespace, replay_configs: List[
         cursor = db_conn.cursor()
         try:
             for config in replay_configs:
-                fq_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+                fq_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
                 if opts.table_redo_use_delete_statement:
                     logger.info(f"Deleting from table {fq_name}")
                     cursor.execute(f'DELETE FROM {fq_name};')

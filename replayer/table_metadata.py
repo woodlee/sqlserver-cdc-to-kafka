@@ -7,7 +7,7 @@ import pyodbc
 
 from .logging_config import get_logger
 from .models import OrderedOperation, ReplayConfig
-from .utils import parse_sql_default
+from .utils import parse_sql_default, quote_fq_table_name, quote_identifier, sanitize_for_temp_table_name
 
 # Map SQL Server data types to pyodbc SQL type constants for setinputsizes().
 # This prevents implicit type conversions (CONVERT_IMPLICIT) in SQL Server execution plans—
@@ -101,12 +101,13 @@ class TableMetadata:
 
     def __init__(self, config: ReplayConfig, db_conn: ctds.Connection) -> None:
         self.config = config
-        self.fq_target_table_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+        self.fq_target_table_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
         self.cols_to_not_sync: set[str] = set([c.strip().lower() for c in config.cols_to_not_sync.split(',')])
         self.cols_to_not_sync.discard('')
 
         # Temp table names (set during create_temp_tables)
-        temp_table_base = f'#replayer_{config.target_db_table_schema.strip()}_{config.target_db_table_name.strip()}'
+        temp_table_base = (f'#replayer_{sanitize_for_temp_table_name(config.target_db_table_schema)}_'
+                           f'{sanitize_for_temp_table_name(config.target_db_table_name)}')
         self.delete_temp_table_name: str = temp_table_base + '_delete'
         self.merge_temp_table_name: str = temp_table_base + '_merge'
 
@@ -258,7 +259,7 @@ ORDER BY [ORDINAL_POSITION]
             cursor.execute(f'SELECT TOP 0 * INTO {self.merge_temp_table_name} FROM {self.fq_target_table_name} '
                            f'UNION ALL SELECT * FROM {self.fq_target_table_name} WHERE 1 <> 1;')
             for c in itertools.chain(self.cols_to_not_sync, self.computed_cols):
-                cursor.execute(f'ALTER TABLE {self.merge_temp_table_name} DROP COLUMN [{c}];')
+                cursor.execute(f'ALTER TABLE {self.merge_temp_table_name} DROP COLUMN {quote_identifier(c)};')
 
             # Create delete temp table
             cursor.execute(f'DROP TABLE IF EXISTS {self.delete_temp_table_name};')
@@ -337,7 +338,7 @@ class FollowModeTableMetadata:
                  allowed_extra_message_values: Optional[set] = None) -> None:
         """Initialize with a pyodbc connection."""
         self.config = config
-        self.fq_target_table_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+        self.fq_target_table_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
         self.cols_to_not_sync: set[str] = set([c.strip().lower() for c in config.cols_to_not_sync.split(',')])
         self.cols_to_not_sync.discard('')
 

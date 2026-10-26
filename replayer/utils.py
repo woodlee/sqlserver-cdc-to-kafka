@@ -1,4 +1,5 @@
 import argparse
+import re
 from typing import Any, Optional
 
 
@@ -44,3 +45,17 @@ def parse_sql_default(col_default: Optional[str]) -> Any:
     # Anything else (functions like getdate(), newid(), complex expressions)
     # Return None and let SQL Server handle it or accept NULL
     return None
+
+
+def quote_identifier(name: str) -> str:
+    """Bracket-quote a SQL Server identifier, escaping any embedded ']'."""
+    return '[' + name.strip().replace(']', ']]') + ']'
+
+
+def quote_fq_table_name(schema: str, table: str) -> str:
+    return f'{quote_identifier(schema)}.{quote_identifier(table)}'
+
+
+def sanitize_for_temp_table_name(name: str) -> str:
+    """Reduce an identifier to word characters so it can be embedded unquoted in a temp table name."""
+    return re.sub(r'\W', '_', name.strip())

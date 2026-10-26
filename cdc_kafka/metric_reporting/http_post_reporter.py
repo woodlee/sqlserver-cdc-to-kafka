@@ -5,6 +5,7 @@ import os
 import threading
 
 from jinja2 import Template
+from jinja2.sandbox import SandboxedEnvironment
 import requests
 
 from . import reporter_base
@@ -62,6 +63,6 @@ class HttpPostReporter(reporter_base.ReporterBase):
             raise Exception('HttpPostReporter cannot be used without specifying a value for HTTP_METRICS_URL')
         template = None
         if opts.http_metrics_template:
-            template = Template(opts.http_metrics_template)
+            template = SandboxedEnvironment().from_string(opts.http_metrics_template)
         return cls(opts.http_metrics_url, template, opts.http_metrics_headers)
 
