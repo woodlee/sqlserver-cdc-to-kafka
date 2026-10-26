@@ -260,6 +260,26 @@ def run_backfill_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfi
         time.sleep(0.5)
 
 
+def _resolve_auto_topic_config(topic: str, opts: argparse.Namespace) -> Optional[ReplayConfig]:
+    """Try to derive a ReplayConfig for a topic using opts.auto_topic_table_pattern.
+
+    Returns None if the topic does not match the pattern.
+    """
+    m = opts.auto_topic_table_pattern.match(topic)
+    if m is None:
+        return None
+    groups = m.groupdict()
+    overrides = opts.auto_table_overrides.get(topic, {})
+    schema = overrides.get('schema', groups.get('schema') or 'dbo')
+    return ReplayConfig(
+        replay_topic=topic,
+        target_db_table_schema=schema,
+        target_db_table_name=groups['table'],
+        cols_to_not_sync=overrides.get('cols_to_not_sync', ''),
+        primary_key_fields_override=overrides.get('primary_key_fields_override', ''),
+    )
+
+
 def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]) -> None:
     """Run the replayer in follow mode - strictly ordered replay from the all-changes topic.
 
@@ -323,6 +343,7 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
     # Ordered queue of operations to apply
     ordered_ops: List[OrderedOperation] = []
     msg_ctr = 0
+    _auto_skipped_topics: set = set()
     last_all_changes_offset = start_offset - 1
     last_all_changes_timestamp: datetime = datetime(1900, 1, 1)
     last_commit_time = datetime.now()
@@ -381,7 +402,18 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
                 continue
 
             if original_topic not in table_metadata:
-                # This table isn't in our replay config, skip it
+                if opts.auto_topic_table_pattern is not None and original_topic not in _auto_skipped_topics:
+                    config = _resolve_auto_topic_config(original_topic, opts)
+                    if config is None:
+                        logger.warning(f'Auto mode: topic "{original_topic}" did not match '
+                                       f'--auto-topic-table-pattern, skipping all messages from it')
+                        _auto_skipped_topics.add(original_topic)
+                    else:
+                        logger.info(f'Auto mode: first message for topic "{original_topic}", initializing '
+                                    f'metadata for [{config.target_db_table_schema}].[{config.target_db_table_name}]')
+                        table_metadata[original_topic] = FollowModeTableMetadata(
+                            config, db_conn, allowed_extra_message_values=opts.allowed_extra_message_values)
+            if original_topic not in table_metadata:
                 last_all_changes_offset = offset
                 last_all_changes_timestamp = msg_timestamp
                 continue

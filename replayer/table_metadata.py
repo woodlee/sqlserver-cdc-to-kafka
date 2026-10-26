@@ -427,6 +427,10 @@ ORDER BY [ORDINAL_POSITION]
         finally:
             cursor.close()
 
+        if not self._all_db_col_names_lower:
+            raise Exception(
+                f'Table {self.fq_target_table_name} does not exist or has no columns in the target database.')
+
         # Build parameterized INSERT statement for 'Insert' CDC operations (pyodbc uses ? placeholders)
         set_identity_insert = f'SET IDENTITY_INSERT {self.fq_target_table_name} ON; ' \
             if self.identity_col_name else ''

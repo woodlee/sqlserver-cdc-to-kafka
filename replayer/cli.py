@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 from typing import List
 
 from .logging_config import get_logger
@@ -20,6 +21,19 @@ def main() -> None:
     p.add_argument('--topic-to-table-map',
                    default=os.environ.get('TOPIC_TO_TABLE_MAP'),
                    help='JSON mapping of topics to tables, e.g. {"topic1": {"schema": "dbo", "table": "Table1"}, ...}')
+    p.add_argument('--auto-topic-table-pattern',
+                   default=os.environ.get('AUTO_TOPIC_TABLE_PATTERN'),
+                   help='Regex with named capture group "table" (required) and optionally "schema" (defaults to "dbo") '
+                        'for deriving the target table from an incoming Kafka topic name in follow mode. '
+                        'When set, --topic-to-table-map is not required; every topic seen on the all-changes topic '
+                        'is applied automatically and an error is raised if the resolved table does not exist. '
+                        'Example: r".*\\.(?P<schema>[^.]+)\\.(?P<table>[^.]+)$"')
+    p.add_argument('--auto-table-overrides',
+                   default=os.environ.get('AUTO_TABLE_OVERRIDES'),
+                   help='JSON object keyed by topic name providing per-table overrides for auto mode. '
+                        'Recognized keys: "schema" (overrides the pattern-derived schema), '
+                        '"cols_to_not_sync", "primary_key_fields_override". '
+                        'Example: {"my.topic": {"cols_to_not_sync": "col1", "primary_key_fields_override": "id"}}')
     p.add_argument('--kafka-bootstrap-servers',
                    default=os.environ.get('KAFKA_BOOTSTRAP_SERVERS'))
     p.add_argument('--schema-registry-url',
@@ -145,7 +159,28 @@ def main() -> None:
 
     replay_configs: List[ReplayConfig] = []
 
-    if opts.topic_to_table_map:
+    if opts.auto_topic_table_pattern:
+        if opts.mode != 'follow':
+            raise Exception('--auto-topic-table-pattern is only valid with --mode follow.')
+        if opts.topic_to_table_map or (opts.replay_topic and opts.target_db_table_schema
+                                       and opts.target_db_table_name):
+            raise Exception('--auto-topic-table-pattern cannot be combined with --topic-to-table-map '
+                            'or the single-table --replay-topic arguments.')
+        try:
+            compiled = re.compile(opts.auto_topic_table_pattern)
+        except re.error as e:
+            raise Exception(f'Invalid --auto-topic-table-pattern regex: {e}')
+        if 'table' not in compiled.groupindex:
+            raise Exception('--auto-topic-table-pattern must define a named capture group "table".')
+        opts.auto_topic_table_pattern = compiled
+        try:
+            opts.auto_table_overrides = json.loads(opts.auto_table_overrides or '{}')
+        except json.JSONDecodeError as e:
+            raise Exception(f'Invalid --auto-table-overrides JSON: {e}')
+        # replay_configs stays empty; tables are discovered lazily from the all-changes topic
+    elif opts.topic_to_table_map:
+        opts.auto_topic_table_pattern = None
+        opts.auto_table_overrides = {}
         topic_map = json.loads(opts.topic_to_table_map)
         for topic, table_info in topic_map.items():
             config = ReplayConfig(
@@ -157,6 +192,8 @@ def main() -> None:
             )
             replay_configs.append(config)
     elif opts.replay_topic and opts.target_db_table_schema and opts.target_db_table_name:
+        opts.auto_topic_table_pattern = None
+        opts.auto_table_overrides = {}
         config = ReplayConfig(
             replay_topic=opts.replay_topic,
             target_db_table_schema=opts.target_db_table_schema,
@@ -167,7 +204,7 @@ def main() -> None:
         replay_configs.append(config)
     else:
         raise Exception('Either --topic-to-table-map OR (--replay-topic, --target-db-table-schema, '
-                        'and --target-db-table-name) must be provided.')
+                        'and --target-db-table-name) OR --auto-topic-table-pattern must be provided.')
 
     logger.info(f"Starting CDC replayer in {opts.mode} mode with {len(replay_configs)} topic(s).")
 
