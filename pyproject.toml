@@ -9,17 +9,17 @@ description = "Stream SQL Server Change Data Capture (CDC) events to Apache Kafk
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "avro==1.12.1",
+    "avro==1.12.2",
     "aws-msk-iam-sasl-signer-python==1.0.2",
-    "bitarray==2.9.3",
-    "confluent-kafka[avro,schemaregistry]==2.12.2",
-    "fastavro==1.12.1",
+    "bitarray==3.13.0",
+    "confluent-kafka[avro,schemaregistry]==2.16.2",
+    "fastavro==1.14.0",
     "Jinja2==3.1.6",
-    "pyodbc==5.3.0",
-    "requests==2.32.5",
-    "sentry-sdk==1.45.1",
+    "pyodbc==5.5.0",
+    "requests==2.34.2",
+    "sentry-sdk==3.1.0",
     "sortedcontainers==2.4.0",
-    "tabulate==0.9.0",
+    "tabulate==0.10.0",
 ]
 
 [project.optional-dependencies]
