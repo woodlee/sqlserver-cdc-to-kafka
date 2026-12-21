@@ -1,9 +1,9 @@
 import logging
-from typing import Any, List, Dict
+from typing import Any, Dict, List
 
 from tabulate import tabulate
 
-from . import kafka, constants, options
+from . import constants, kafka, options
 from .metric_reporting import accumulator
 
 logger = logging.getLogger(__name__)

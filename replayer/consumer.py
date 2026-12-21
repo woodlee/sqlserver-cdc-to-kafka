@@ -6,14 +6,14 @@ from datetime import datetime
 from multiprocessing.synchronize import Event as EventClass
 from typing import Any, Dict, List, Set
 
-from confluent_kafka import Consumer, KafkaError, TopicPartition, OFFSET_BEGINNING
+from confluent_kafka import OFFSET_BEGINNING, Consumer, KafkaError, TopicPartition
 from confluent_kafka.admin import TopicMetadata
 from faster_fifo import Queue
 
-from .logging_config import get_logger
-from .progress import ProgressTracker
 from .kafka_utils import build_consumer_config, commit_cb, format_coordinates
+from .logging_config import get_logger
 from .models import OrderedOperation, Progress, ReplayConfig
+from .progress import ProgressTracker
 from .table_metadata import FollowModeTableMetadata
 
 logger = get_logger(__name__)
@@ -333,7 +333,7 @@ def backfill_consumer_process(replay_configs: List[ReplayConfig], opts: argparse
                             raise
 
             if 0 < opts.consumed_messages_limit <= msg_ctr:
-                logger.info(f'Consumed %s messages total, stopping...', opts.consumed_messages_limit)
+                logger.info('Consumed %s messages total, stopping...', opts.consumed_messages_limit)
                 break
     finally:
         logger.info("Closing shared consumer...")

@@ -4,14 +4,13 @@ import logging
 import os
 import threading
 import urllib.parse
+from typing import TYPE_CHECKING, Any, Dict, Optional, Type, TypeVar
 
+import requests
 from jinja2 import StrictUndefined, Template
 from jinja2.sandbox import SandboxedEnvironment
-import requests
 
 from . import reporter_base
-
-from typing import TYPE_CHECKING, Optional, Dict, Any, TypeVar, Type
 
 if TYPE_CHECKING:
     from .metrics import Metrics

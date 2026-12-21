@@ -1,6 +1,6 @@
 import argparse
 from abc import ABC, abstractmethod
-from typing import TypeVar, Type, Tuple, Dict, Any, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple, Type, TypeVar
 
 import confluent_kafka
 

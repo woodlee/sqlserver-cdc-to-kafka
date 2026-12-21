@@ -1,0 +1,3 @@
+# Exact apt package pins are impractical on a rolling Debian base; pin the base image by digest instead.
+ignored:
+  - DL3008

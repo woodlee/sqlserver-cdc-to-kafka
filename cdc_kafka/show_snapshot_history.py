@@ -1,13 +1,12 @@
 import argparse
 import json
 import logging
-from typing import List, Any, Dict
+from typing import Any, Dict, List
 
 import confluent_kafka
-
 from tabulate import tabulate
 
-from . import kafka, constants, options
+from . import constants, kafka, options
 from .metric_reporting import accumulator
 
 logger = logging.getLogger(__name__)

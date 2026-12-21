@@ -1,14 +1,15 @@
 import datetime
 import logging
-from typing import Dict, Tuple, Any, Optional, Mapping, TypeVar, Type, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple, Type, TypeVar
 
 from . import constants, helpers, tracked_tables
 from .change_index import ChangeIndex
-from .serializers import SerializerAbstract, DeserializedMessage
+from .serializers import DeserializedMessage, SerializerAbstract
 
 if TYPE_CHECKING:
-    from .kafka import KafkaClient
     import confluent_kafka
+
+    from .kafka import KafkaClient
 
 logger = logging.getLogger(__name__)
 

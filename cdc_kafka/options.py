@@ -3,7 +3,7 @@ import importlib
 import json
 import os
 import socket
-from typing import Tuple, List, Optional, Callable
+from typing import Callable, List, Optional, Tuple
 
 from . import constants, kafka_oauth
 from .metric_reporting import reporter_base
@@ -167,18 +167,18 @@ def get_options_and_metrics_reporters(
 
     p.add_argument('--unified-topics',
                    default=os.environ.get('UNIFIED_TOPICS', {}), type=json.loads,
-                   help=f'A string that is a JSON object mapping topic names to various configuration parameters as '
-                        f'follows: {{"<string: topic name>": {{"included_tables": "<string: a regex, required>", '
-                        f'"partition_count": <int: optional, defaults to 1>, "extra_topic_config": {{<JSON object, '
-                        f'optional>}}}}, ... }}. For each specified topic name, all change data entries for source '
-                        f'tables that match the `included_tables` regex will be produced to the specified topic in '
-                        f'globally-consistent LSN order. This means the topic may contain messages with varying '
-                        f'schemas, and ideally should be a single-partition topic to simplify in-order consumption of '
-                        f'the messages, though if desired this can be overridden via `partition_count` when this '
-                        f'process is creating the topic. Similarly `extra_topic_config` can be used to specify '
-                        f'additional parameters passed directly to librdkafka at topic creation time (e.g. to specify '
-                        f'`retention.ms`). For these topics, snapshot entries will not be included, and since the '
-                        f'messages may have varying key schemas, use of topic compaction is not recommended.')
+                   help='A string that is a JSON object mapping topic names to various configuration parameters as '
+                        'follows: {"<string: topic name>": {"included_tables": "<string: a regex, required>", '
+                        '"partition_count": <int: optional, defaults to 1>, "extra_topic_config": {<JSON object, '
+                        'optional>}}, ... }. For each specified topic name, all change data entries for source '
+                        'tables that match the `included_tables` regex will be produced to the specified topic in '
+                        'globally-consistent LSN order. This means the topic may contain messages with varying '
+                        'schemas, and ideally should be a single-partition topic to simplify in-order consumption of '
+                        'the messages, though if desired this can be overridden via `partition_count` when this '
+                        'process is creating the topic. Similarly `extra_topic_config` can be used to specify '
+                        'additional parameters passed directly to librdkafka at topic creation time (e.g. to specify '
+                        '`retention.ms`). For these topics, snapshot entries will not be included, and since the '
+                        'messages may have varying key schemas, use of topic compaction is not recommended.')
 
     p.add_argument('--new-capture-instance-snapshot-handling',
                    choices=(NEW_CAPTURE_INSTANCE_SNAPSHOT_HANDLING_BEGIN_NEW,

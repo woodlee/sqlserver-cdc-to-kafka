@@ -409,7 +409,7 @@ ORDER BY [ORDINAL_POSITION]
             self._col_pyodbc_type: Dict[str, Optional[tuple]] = {}
             self._all_db_col_names_lower: set[str] = set()
 
-            for col_name, col_type, char_max_len, num_precision, num_scale, dt_precision, col_is_nullable, col_default in cursor.fetchall():
+            for col_name, col_type, char_max_len, num_precision, num_scale, dt_precision, _col_is_nullable, col_default in cursor.fetchall():
                 self._all_db_col_names_lower.add(col_name.lower())
                 if col_name.lower() in self.cols_to_not_sync or col_name.lower() in self.computed_cols:
                     continue

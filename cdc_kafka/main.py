@@ -7,17 +7,31 @@ import json
 import logging
 import re
 import time
-from typing import Dict, Optional, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pyodbc
 
-from . import clock_sync, kafka, tracked_tables, constants, options, validation, change_index, progress_tracking, \
-    sql_query_subprocess, sql_queries, helpers, VERSION
-from .build_startup_state import build_tracked_tables_from_cdc_metadata, determine_start_points_and_finalize_tables, \
-    get_latest_capture_instances_by_fq_name, CaptureInstanceMetadata
+from . import (
+    VERSION,
+    change_index,
+    clock_sync,
+    constants,
+    helpers,
+    kafka,
+    options,
+    progress_tracking,
+    sql_queries,
+    sql_query_subprocess,
+    tracked_tables,
+    validation,
+)
+from .build_startup_state import (
+    CaptureInstanceMetadata,
+    build_tracked_tables_from_cdc_metadata,
+    determine_start_points_and_finalize_tables,
+    get_latest_capture_instances_by_fq_name,
+)
 from .metric_reporting import accumulator
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from . import parsed_row

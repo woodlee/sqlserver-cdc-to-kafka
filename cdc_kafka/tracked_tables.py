@@ -1,12 +1,20 @@
 import hashlib
 import logging
 import uuid
-from typing import Tuple, List, Any, Optional, Generator, TYPE_CHECKING, Mapping, Sequence, Dict
+from typing import TYPE_CHECKING, Any, Dict, Generator, List, Mapping, Optional, Sequence, Tuple
 
 import pyodbc
 
-from . import constants, change_index, options, sql_queries, sql_query_subprocess, parsed_row, \
-    helpers, progress_tracking
+from . import (
+    change_index,
+    constants,
+    helpers,
+    options,
+    parsed_row,
+    progress_tracking,
+    sql_queries,
+    sql_query_subprocess,
+)
 
 if TYPE_CHECKING:
     from .metric_reporting import accumulator
@@ -420,7 +428,7 @@ class TrackedTable(object):
         else:
             # CAUTION: this strategy for handling PK-less tables means that if columns are added or removed from the
             # capture instance in the future, the key value computed for the same source table row will change:
-            m = hashlib.md5()
+            m = hashlib.md5()  # noqa: S324  # non-cryptographic row-key derivation
             m.update(str(zip(self.value_field_names, table_cols)).encode('utf8'))
             row_hash = str(uuid.uuid5(uuid.UUID(bytes=m.digest()), self.fq_name))
             ordered_key_field_values = [row_hash]

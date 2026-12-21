@@ -3,14 +3,14 @@ import datetime
 import functools
 import json
 import logging
-from typing import List, Iterable, Dict, Tuple, Any, Optional, TYPE_CHECKING, Set, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 from uuid import UUID
 
-from . import constants, change_index, kafka, helpers
-from .serializers import SerializerAbstract, DeserializedMessage
+from . import change_index, constants, helpers, kafka
+from .serializers import DeserializedMessage, SerializerAbstract
 
 if TYPE_CHECKING:
-    from . import tracked_tables, progress_tracking
+    from . import progress_tracking, tracked_tables
 
 logger = logging.getLogger(__name__)
 
@@ -210,7 +210,7 @@ class Validator(object):
     def run(self) -> None:
         watermarks_by_topic = self._kafka_client.get_topic_watermarks(
             [t.topic_name for t in self._tables_by_name.values()] +
-            [t for t in self._unified_topic_to_tables_map.keys()]
+            list(self._unified_topic_to_tables_map)
         )
         progress = self._progress_tracker.get_prior_progress_or_create_progress_topic()
         summaries_by_unified_topic: Dict[str, Dict[str, Any]] = {}
@@ -289,7 +289,7 @@ class Validator(object):
                         f'equal to total number of snapshot records ({summary.snapshot_count}). (This may be '
                         f'okay if more than one snapshot has been taken.)')
             else:
-                infos.append(f'Skipping snapshot evaluations for sample lacking snapshot entries.')
+                infos.append('Skipping snapshot evaluations for sample lacking snapshot entries.')
 
             if summary.latest_change_seen is None:
                 if db_delete_rows or db_insert_rows or db_update_rows:

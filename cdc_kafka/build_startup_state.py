@@ -3,15 +3,24 @@ import copy
 import datetime
 import logging
 import re
-from typing import Dict, List, Tuple, Iterable, Optional, Any, Set, NamedTuple, Mapping
+from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Set, Tuple
 
 import pyodbc
 from tabulate import tabulate
 
-from . import sql_query_subprocess, tracked_tables, sql_queries, kafka, progress_tracking, change_index, \
-    constants, helpers, options
-from .serializers.avro import AvroSchemaGenerator
+from . import (
+    change_index,
+    constants,
+    helpers,
+    kafka,
+    options,
+    progress_tracking,
+    sql_queries,
+    sql_query_subprocess,
+    tracked_tables,
+)
 from .metric_reporting import accumulator
+from .serializers.avro import AvroSchemaGenerator
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +272,7 @@ def ddl_change_requires_new_snapshot(db_conn: pyodbc.Connection, old_capture_ins
 
         added_col_names = new_cols.keys() - old_cols.keys()
         removed_col_names = old_cols.keys() - new_cols.keys()
-        changed_col_names = {k for k in new_cols.keys()
+        changed_col_names = {k for k in new_cols
                              if k in old_cols
                              and old_cols[k] != new_cols[k]}
         logger.info('Evaluating need for new snapshot in change from capture instance %s to %s. Added cols: %s Removed '

@@ -3,7 +3,7 @@ import json
 import logging
 import os
 import pathlib
-from typing import TYPE_CHECKING, TypeVar, Type
+from typing import TYPE_CHECKING, Type, TypeVar
 
 from . import reporter_base
 

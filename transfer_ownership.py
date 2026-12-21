@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import socket
-from typing import Dict, List, Optional, Tuple, Any, NamedTuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import confluent_kafka.avro
 import pyodbc
@@ -16,7 +16,7 @@ from cdc_kafka import constants, helpers, kafka, options, progress_tracking, sql
 from cdc_kafka.build_startup_state import CaptureInstanceMetadata, get_latest_capture_instances_by_fq_name
 from cdc_kafka.change_index import ChangeIndex
 from cdc_kafka.metric_reporting import accumulator
-from cdc_kafka.serializers.avro import AvroSchemaGenerator, AvroSerializer, AVRO_SCHEMA_NAMESPACE
+from cdc_kafka.serializers.avro import AVRO_SCHEMA_NAMESPACE, AvroSchemaGenerator, AvroSerializer
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 logger = logging.getLogger(__name__)
@@ -378,7 +378,8 @@ def execute_transfer(
         schema_generator: AvroSchemaGenerator,
         target_columns: Dict[str, List[ColumnMetadata]]
 ) -> None:
-    progress_tracker = progress_tracking.ProgressTracker(
+    # Constructed for its side effects only (it is not otherwise used in this function):
+    progress_tracking.ProgressTracker(
         kafka_client, serializer, progress_topic_name, socket.getfqdn())
 
     for plan in plans:

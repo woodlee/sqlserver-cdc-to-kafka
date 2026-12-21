@@ -1,4 +1,4 @@
-from typing import List, Tuple, Iterable, Collection, Optional, Sequence
+from typing import Collection, Iterable, List, Optional, Sequence, Tuple
 
 import pyodbc
 
@@ -75,7 +75,7 @@ INNER JOIN [{constants.CDC_DB_SCHEMA_NAME}].[lsn_time_mapping] AS ltm WITH (NOLO
 
 
 def get_change_table_index_cols() -> Tuple[str, List[Tuple[int, int, Optional[int]]]]:
-    return f'''
+    return '''
 -- cdc-to-kafka: get_change_table_index_cols
 SELECT COL_NAME(ic.object_id, ic.column_id)
 FROM sys.indexes AS i
@@ -90,7 +90,7 @@ def get_date() -> Tuple[str, List[Tuple[int, int, Optional[int]]]]:
 
 
 def get_indexed_cols() -> Tuple[str, List[Tuple[int, int, Optional[int]]]]:
-    return f'''
+    return '''
 -- cdc-to-kafka: get_indexed_cols
 SELECT DISTINCT c.[name]
 FROM sys.index_columns AS ic

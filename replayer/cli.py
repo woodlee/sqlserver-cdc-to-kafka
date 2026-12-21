@@ -6,7 +6,7 @@ from typing import List
 
 from .logging_config import get_logger
 from .models import ReplayConfig
-from .modes import run_backfill_mode, run_follow_mode, run_redo_from_beginning_mode, run_redo_continue_mode
+from .modes import run_backfill_mode, run_follow_mode, run_redo_continue_mode, run_redo_from_beginning_mode
 
 logger = get_logger(__name__)
 
@@ -146,7 +146,7 @@ def main() -> None:
             opts.replay_to = (lsn_part, int(cmd_id_part))
         except (ValueError, IndexError) as e:
             raise Exception(f'Invalid --replay-to format "{opts.replay_to}". '
-                            f'Expected "0x<lsn>:<command_id>", e.g. "0x00000035000172B00036:5". Error: {e}')
+                            f'Expected "0x<lsn>:<command_id>", e.g. "0x00000035000172B00036:5". Error: {e}') from e
     else:
         opts.replay_to = None
 
@@ -180,14 +180,14 @@ def main() -> None:
         try:
             compiled = re.compile(opts.auto_topic_table_pattern)
         except re.error as e:
-            raise Exception(f'Invalid --auto-topic-table-pattern regex: {e}')
+            raise Exception(f'Invalid --auto-topic-table-pattern regex: {e}') from e
         if 'table' not in compiled.groupindex:
             raise Exception('--auto-topic-table-pattern must define a named capture group "table".')
         opts.auto_topic_table_pattern = compiled
         try:
             opts.auto_table_overrides = json.loads(opts.auto_table_overrides or '{}')
         except json.JSONDecodeError as e:
-            raise Exception(f'Invalid --auto-table-overrides JSON: {e}')
+            raise Exception(f'Invalid --auto-table-overrides JSON: {e}') from e
         # replay_configs stays empty; tables are discovered lazily from the all-changes topic
     elif opts.topic_to_table_map:
         opts.auto_topic_table_pattern = None

@@ -3,7 +3,7 @@ import logging
 import os
 import socket
 
-from . import kafka, constants, progress_tracking, options
+from . import constants, kafka, options, progress_tracking
 from .metric_reporting import accumulator
 
 logger = logging.getLogger(__name__)

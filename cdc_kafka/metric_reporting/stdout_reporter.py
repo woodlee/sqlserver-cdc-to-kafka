@@ -1,7 +1,7 @@
 import argparse
 import json
 import logging
-from typing import TYPE_CHECKING, TypeVar, Type
+from typing import TYPE_CHECKING, Type, TypeVar
 
 from . import reporter_base
 

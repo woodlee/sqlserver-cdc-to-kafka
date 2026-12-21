@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 import confluent_kafka
 import pyodbc
 
-from . import kafka, constants, options, sql_queries, helpers
+from . import constants, helpers, kafka, options, sql_queries
 from .change_index import ChangeIndex
 from .metric_reporting import accumulator
 from .serializers import SerializerAbstract

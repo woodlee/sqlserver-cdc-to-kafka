@@ -1,15 +1,14 @@
 import abc
 import datetime
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 import confluent_kafka
 import pyodbc
 import sortedcontainers
 
-from .. import constants, sql_queries, helpers
+from .. import constants, helpers, sql_queries
 from . import metrics
 
-from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .. import clock_sync
 

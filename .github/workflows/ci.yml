@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install system deps
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends unixodbc-dev freetds-dev
+      - name: Install
+        run: pip install -e '.[dev,replayer]'
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Type check (mypy)
+        run: mypy
+      - name: Tests
+        run: pytest --cov=cdc_kafka --cov=replayer --cov-report=term-missing
+      - name: Dependency audit
+        run: pip-audit --skip-editable
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+      - run: docker build -t cdc-kafka:ci .
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: cdc-kafka:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore

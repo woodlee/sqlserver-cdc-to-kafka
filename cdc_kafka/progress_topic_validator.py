@@ -9,9 +9,9 @@ from typing import Dict, Optional, Set
 
 from tabulate import tabulate
 
-from . import kafka, constants, progress_tracking, options, helpers
-from .serializers import DeserializedMessage
+from . import constants, helpers, kafka, options, progress_tracking
 from .metric_reporting import accumulator
+from .serializers import DeserializedMessage
 
 logger = logging.getLogger(__name__)
 

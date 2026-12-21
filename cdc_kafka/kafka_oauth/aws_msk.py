@@ -2,7 +2,7 @@ import argparse
 import datetime
 import logging
 import os
-from typing import Tuple, TypeVar, Type, Optional
+from typing import Optional, Tuple, Type, TypeVar
 
 from aws_msk_iam_sasl_signer import MSKAuthTokenProvider  # type: ignore[import-untyped]
 

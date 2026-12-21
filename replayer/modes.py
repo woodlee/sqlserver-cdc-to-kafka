@@ -6,7 +6,7 @@ import multiprocessing as mp
 import socket
 import sys
 import time
-from datetime import datetime, timezone, timedelta, UTC
+from datetime import UTC, datetime, timedelta, timezone
 from multiprocessing.synchronize import Event as EventClass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -19,14 +19,13 @@ from confluent_kafka.serialization import MessageField, SerializationContext
 from faster_fifo import Queue
 
 from .backfill_progress import BackfillProgressTracker, calculate_total_messages_to_process
-from .consumer import flush_ordered_operations, backfill_consumer_process
+from .consumer import backfill_consumer_process, flush_ordered_operations
 from .kafka_utils import build_consumer_config, get_latest_lsn_from_all_changes_topic, get_lsn_and_command_id_at_offset
-from .utils import quote_fq_table_name
 from .logging_config import get_logger
 from .models import OrderedOperation, Progress, ReplayConfig
 from .progress import ProgressTracker
 from .table_metadata import FollowModeTableMetadata
-from .utils import get_pyodbc_conn_string_from_opts
+from .utils import get_pyodbc_conn_string_from_opts, quote_fq_table_name
 from .worker import replay_worker
 
 logger = get_logger(__name__)
@@ -502,7 +501,7 @@ def _discover_foreign_keys(db_conn: pyodbc.Connection,
 
     # Build OBJECT_ID list for the WHERE clause
     object_id_checks = ' OR '.join(
-        [f"fk.parent_object_id = OBJECT_ID(?) OR fk.referenced_object_id = OBJECT_ID(?)"
+        ["fk.parent_object_id = OBJECT_ID(?) OR fk.referenced_object_id = OBJECT_ID(?)"
          for _ in table_fq_names]
     )
     params: List[str] = []

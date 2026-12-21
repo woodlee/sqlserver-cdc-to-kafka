@@ -1,7 +1,7 @@
 import argparse
 import datetime
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Optional, TypeVar, Type
+from typing import TYPE_CHECKING, Optional, Type, TypeVar
 
 if TYPE_CHECKING:
     from .metrics import Metrics
