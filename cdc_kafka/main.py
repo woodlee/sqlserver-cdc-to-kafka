@@ -31,7 +31,7 @@ def run() -> None:
     opts, reporters, serializer = options.get_options_and_metrics_reporters()
     disable_writes: bool = opts.run_validations or opts.report_progress_only
 
-    logger.debug('Parsed configuration: %s', json.dumps(vars(opts)))
+    logger.debug('Parsed configuration: %s', json.dumps(helpers.redact_secrets(vars(opts)), default=str))
 
     if not (opts.kafka_bootstrap_servers and opts.db_conn_string and opts.kafka_transactional_id):
         raise Exception('Arguments kafka_bootstrap_servers, db_conn_string, and '

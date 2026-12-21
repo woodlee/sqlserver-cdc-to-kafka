@@ -294,12 +294,7 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
     """
     proc_id: str = f'{socket.getfqdn()}+{int(datetime.now().timestamp())}'
 
-    pyodbc_conn_str = (f'DRIVER={{ODBC Driver 18 for SQL Server}};'
-                       f'SERVER={opts.target_db_server};'
-                       f'DATABASE={opts.target_db_database};'
-                       f'UID={opts.target_db_user};'
-                       f'PWD={opts.target_db_password};'
-                       f'TrustServerCertificate=yes;')
+    pyodbc_conn_str = get_pyodbc_conn_string_from_opts(opts)
 
     progress_tracker = ProgressTracker(pyodbc_conn_str, opts.progress_tracking_table_schema,
                                        opts.progress_tracking_table_name, opts.all_changes_topic,

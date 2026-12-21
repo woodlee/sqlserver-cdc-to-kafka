@@ -46,8 +46,14 @@ def main() -> None:
                    default=os.environ.get('TARGET_DB_SERVER'))
     p.add_argument('--target-db-user',
                    default=os.environ.get('TARGET_DB_USER'))
-    p.add_argument('--target-db-password',
-                   default=os.environ.get('TARGET_DB_PASSWORD'))
+    # The password is deliberately not accepted as a CLI argument (visible in process listings). Supply it via the
+    # TARGET_DB_PASSWORD env var or a file (e.g. a mounted secret) named by --target-db-password-file.
+    p.add_argument('--target-db-password-file',
+                   default=os.environ.get('TARGET_DB_PASSWORD_FILE'),
+                   help='Path to a file containing the target DB password (alternative to TARGET_DB_PASSWORD env var).')
+    p.add_argument('--target-db-trust-server-certificate', action='store_true',
+                   default=os.environ.get('TARGET_DB_TRUST_SERVER_CERTIFICATE', '').lower() in ('1', 'true', 'yes'),
+                   help='Skip TLS certificate validation for the target DB connection. INSECURE: only for dev/test.')
     p.add_argument('--target-db-database',
                    default=os.environ.get('TARGET_DB_DATABASE'))
     p.add_argument('--target-db-table-schema',
@@ -117,6 +123,11 @@ def main() -> None:
                    help='Manual cutoff as "0x<lsn>:<command_id>" (inclusive). Overrides automatic cutoff in any mode.')
 
     opts, _ = p.parse_known_args()
+
+    opts.target_db_password = os.environ.get('TARGET_DB_PASSWORD')
+    if opts.target_db_password_file:
+        with open(opts.target_db_password_file) as f:
+            opts.target_db_password = f.read().rstrip('\r\n')
 
     if not (opts.kafka_bootstrap_servers and opts.schema_registry_url and opts.target_db_server and
             opts.target_db_user and opts.target_db_password and opts.target_db_database):

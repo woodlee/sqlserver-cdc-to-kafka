@@ -250,7 +250,11 @@ ORDER BY [ORDINAL_POSITION]
             for col_name, col_type, col_precision, col_is_nullable in self.pk_col_specs:
                 precision = f'({col_precision})' if col_precision is not None else ''
                 nullability = '' if col_is_nullable else 'NOT NULL'
-                delete_temp_table_col_specs.append(f'[{col_name}] {col_type}{precision} {nullability}')
+                delete_temp_table_col_specs.append(f'{quote_identifier(col_name)} {col_type}{precision} {nullability}')
+
+            pk_cols_sql = ', '.join(quote_identifier(c) for c in self.primary_key_field_names)
+            field_list_sql = ', '.join(quote_identifier(c) for c in self.field_names)
+            src_field_list_sql = ', '.join(f'src.{quote_identifier(c)}' for c in self.field_names)
 
             # Create merge temp table
             cursor.execute(f'DROP TABLE IF EXISTS {self.merge_temp_table_name};')
@@ -266,12 +270,12 @@ ORDER BY [ORDINAL_POSITION]
             cursor.execute(f'''
 CREATE TABLE {self.delete_temp_table_name} (
     {",".join(delete_temp_table_col_specs)},
-    PRIMARY KEY ([{"], [".join(self.primary_key_field_names)}])
+    PRIMARY KEY ({pk_cols_sql})
 );
             ''')
 
             # Build DELETE statement
-            delete_join_predicates = ' AND '.join([f'tgt.[{c}] = dtt.[{c}]' for c in self.primary_key_field_names])
+            delete_join_predicates = ' AND '.join([f'tgt.{quote_identifier(c)} = dtt.{quote_identifier(c)}' for c in self.primary_key_field_names])
             self.delete_stmt = f'''
 DELETE tgt WITH (TABLOCK)
 FROM {self.fq_target_table_name} AS tgt
@@ -283,15 +287,15 @@ TRUNCATE TABLE {self.delete_temp_table_name};
             # Build MERGE statement
             set_identity_insert = f'SET IDENTITY_INSERT {self.fq_target_table_name} ON; ' \
                 if self.identity_col_name else ''
-            merge_match_predicates = ' AND '.join([f'tgt.[{c}] = src.[{c}]' for c in self.primary_key_field_names])
+            merge_match_predicates = ' AND '.join([f'tgt.{quote_identifier(c)} = src.{quote_identifier(c)}' for c in self.primary_key_field_names])
 
             if set(self.field_names) == set(self.primary_key_field_names):
                 # If all the table cols are in the PK, only an insert is needed:
                 self.merge_stmt = f'''
 {set_identity_insert}
 
-INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ([{'], ['.join(self.field_names)}])
-SELECT src.[{'], src.['.join(self.field_names)}]
+INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ({field_list_sql})
+SELECT {src_field_list_sql}
 FROM {self.merge_temp_table_name} AS src WITH (TABLOCK)
 WHERE NOT EXISTS (
   SELECT 1 FROM {self.fq_target_table_name} AS tgt
@@ -305,12 +309,12 @@ TRUNCATE TABLE {self.merge_temp_table_name};
 {set_identity_insert}
 
 UPDATE tgt
-SET {", ".join([f'[{x}] = src.[{x}]' for x in self.field_names if x not in self.primary_key_field_names and x != self.identity_col_name])}
+SET {", ".join([f'{quote_identifier(x)} = src.{quote_identifier(x)}' for x in self.field_names if x not in self.primary_key_field_names and x != self.identity_col_name])}
 FROM {self.fq_target_table_name} AS tgt WITH (TABLOCK)
 INNER JOIN {self.merge_temp_table_name} AS src WITH (TABLOCK) ON ({merge_match_predicates});
 
-INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ([{'], ['.join(self.field_names)}])
-SELECT src.[{'], src.['.join(self.field_names)}]
+INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ({field_list_sql})
+SELECT {src_field_list_sql}
 FROM {self.merge_temp_table_name} AS src WITH (TABLOCK)
 WHERE NOT EXISTS (
   SELECT 1 FROM {self.fq_target_table_name} AS tgt
@@ -435,8 +439,9 @@ ORDER BY [ORDINAL_POSITION]
         # Build parameterized INSERT statement for 'Insert' CDC operations (pyodbc uses ? placeholders)
         set_identity_insert = f'SET IDENTITY_INSERT {self.fq_target_table_name} ON; ' \
             if self.identity_col_name else ''
+        field_list_sql = ', '.join(quote_identifier(c) for c in self.field_names)
         self.insert_stmt = f'''
-{set_identity_insert}INSERT INTO {self.fq_target_table_name} ([{'], ['.join(self.field_names)}])
+{set_identity_insert}INSERT INTO {self.fq_target_table_name} ({field_list_sql})
 VALUES ({', '.join(['?' for _ in self.field_names])})
 '''
 
@@ -445,8 +450,8 @@ VALUES ({', '.join(['?' for _ in self.field_names])})
         self._non_pk_fields = [f for f in self.field_names
                               if f not in self.primary_key_field_names and f != self.identity_col_name]
         if self._non_pk_fields:
-            set_clause = ', '.join([f'[{f}] = ?' for f in self._non_pk_fields])
-            where_clause = ' AND '.join([f'[{pk}] = ?' for pk in self.primary_key_field_names])
+            set_clause = ', '.join([f'{quote_identifier(f)} = ?' for f in self._non_pk_fields])
+            where_clause = ' AND '.join([f'{quote_identifier(pk)} = ?' for pk in self.primary_key_field_names])
             self.update_stmt = f'''
 UPDATE {self.fq_target_table_name}
 SET {set_clause}
@@ -456,7 +461,7 @@ WHERE {where_clause}
             # Table consists entirely of PK columns — UPDATE would have an empty SET clause.
             # Any update is a no-op; callers must check for None before executing.
             self.update_stmt = None
-        single_delete_where_predicates = ' AND '.join([f'[{c}] = ?' for c in self.primary_key_field_names])
+        single_delete_where_predicates = ' AND '.join([f'{quote_identifier(c)} = ?' for c in self.primary_key_field_names])
         self.single_delete_stmt = f'DELETE FROM {self.fq_target_table_name} WHERE {single_delete_where_predicates}'
 
         # Pre-compute setinputsizes arrays for each statement type to avoid CONVERT_IMPLICIT
@@ -574,8 +579,8 @@ WHERE {where_clause}
             return self.update_stmt, self.build_update_params(row_values), self.update_input_sizes
 
         # Build SET clause with only changed fields
-        set_clause = ', '.join([f'[{f}] = ?' for f in fields_to_update])
-        where_clause = ' AND '.join([f'[{pk}] = ?' for pk in self.primary_key_field_names])
+        set_clause = ', '.join([f'{quote_identifier(f)} = ?' for f in fields_to_update])
+        where_clause = ' AND '.join([f'{quote_identifier(pk)} = ?' for pk in self.primary_key_field_names])
 
         stmt = f'''
 UPDATE {self.fq_target_table_name}
