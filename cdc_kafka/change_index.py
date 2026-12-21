@@ -1,5 +1,5 @@
 from functools import total_ordering
-from typing import Dict, Any
+from typing import Any, Dict
 
 from . import constants
 

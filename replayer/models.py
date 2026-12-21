@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, List, Optional, Tuple, NamedTuple
+from typing import Any, List, NamedTuple, Optional, Tuple
 
 
 class OrderedOperation(NamedTuple):

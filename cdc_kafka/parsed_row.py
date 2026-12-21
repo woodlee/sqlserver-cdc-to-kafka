@@ -1,5 +1,5 @@
 import datetime
-from typing import Any, Sequence, List, Optional, Dict
+from typing import Any, Dict, List, Optional, Sequence
 
 from . import change_index
 

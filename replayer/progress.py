@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple, Iterable
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import pyodbc
 
@@ -213,7 +213,7 @@ class ProgressTracker(object):
                     offset, datetime.fromtimestamp(timestamp / 1000, UTC).replace(tzinfo=None), use_object_id=True
                 )
             self.db_conn.commit()
-        logger.debug(f'Progress commit complete.')
+        logger.debug('Progress commit complete.')
 
 
     def get_all_changes_topic_progress(self) -> Optional[Progress]:

@@ -6,7 +6,7 @@ import multiprocessing as mp
 import socket
 import sys
 import time
-from datetime import datetime, timezone, timedelta, UTC
+from datetime import UTC, datetime, timedelta, timezone
 from multiprocessing.synchronize import Event as EventClass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -19,13 +19,13 @@ from confluent_kafka.serialization import MessageField, SerializationContext
 from faster_fifo import Queue
 
 from .backfill_progress import BackfillProgressTracker, calculate_total_messages_to_process
-from .consumer import flush_ordered_operations, backfill_consumer_process
+from .consumer import backfill_consumer_process, flush_ordered_operations
 from .kafka_utils import build_consumer_config, get_latest_lsn_from_all_changes_topic, get_lsn_and_command_id_at_offset
 from .logging_config import get_logger
 from .models import OrderedOperation, Progress, ReplayConfig
 from .progress import ProgressTracker
 from .table_metadata import FollowModeTableMetadata
-from .utils import get_pyodbc_conn_string_from_opts
+from .utils import get_pyodbc_conn_string_from_opts, quote_fq_table_name
 from .worker import replay_worker
 
 logger = get_logger(__name__)
@@ -260,6 +260,26 @@ def run_backfill_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfi
         time.sleep(0.5)
 
 
+def _resolve_auto_topic_config(topic: str, opts: argparse.Namespace) -> Optional[ReplayConfig]:
+    """Try to derive a ReplayConfig for a topic using opts.auto_topic_table_pattern.
+
+    Returns None if the topic does not match the pattern.
+    """
+    m = opts.auto_topic_table_pattern.match(topic)
+    if m is None:
+        return None
+    groups = m.groupdict()
+    overrides = opts.auto_table_overrides.get(topic, {})
+    schema = overrides.get('schema', groups.get('schema') or 'dbo')
+    return ReplayConfig(
+        replay_topic=topic,
+        target_db_table_schema=schema,
+        target_db_table_name=groups['table'],
+        cols_to_not_sync=overrides.get('cols_to_not_sync', ''),
+        primary_key_fields_override=overrides.get('primary_key_fields_override', ''),
+    )
+
+
 def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]) -> None:
     """Run the replayer in follow mode - strictly ordered replay from the all-changes topic.
 
@@ -273,12 +293,7 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
     """
     proc_id: str = f'{socket.getfqdn()}+{int(datetime.now().timestamp())}'
 
-    pyodbc_conn_str = (f'DRIVER={{ODBC Driver 18 for SQL Server}};'
-                       f'SERVER={opts.target_db_server};'
-                       f'DATABASE={opts.target_db_database};'
-                       f'UID={opts.target_db_user};'
-                       f'PWD={opts.target_db_password};'
-                       f'TrustServerCertificate=yes;')
+    pyodbc_conn_str = get_pyodbc_conn_string_from_opts(opts)
 
     progress_tracker = ProgressTracker(pyodbc_conn_str, opts.progress_tracking_table_schema,
                                        opts.progress_tracking_table_name, opts.all_changes_topic,
@@ -323,6 +338,7 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
     # Ordered queue of operations to apply
     ordered_ops: List[OrderedOperation] = []
     msg_ctr = 0
+    _auto_skipped_topics: set = set()
     last_all_changes_offset = start_offset - 1
     last_all_changes_timestamp: datetime = datetime(1900, 1, 1)
     last_commit_time = datetime.now()
@@ -381,7 +397,18 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
                 continue
 
             if original_topic not in table_metadata:
-                # This table isn't in our replay config, skip it
+                if opts.auto_topic_table_pattern is not None and original_topic not in _auto_skipped_topics:
+                    auto_config = _resolve_auto_topic_config(original_topic, opts)
+                    if auto_config is None:
+                        logger.warning(f'Auto mode: topic "{original_topic}" did not match '
+                                       f'--auto-topic-table-pattern, skipping all messages from it')
+                        _auto_skipped_topics.add(original_topic)
+                    else:
+                        logger.info(f'Auto mode: first message for topic "{original_topic}", initializing '
+                                    f'metadata for [{auto_config.target_db_table_schema}].[{auto_config.target_db_table_name}]')
+                        table_metadata[original_topic] = FollowModeTableMetadata(
+                            auto_config, db_conn, allowed_extra_message_values=opts.allowed_extra_message_values)
+            if original_topic not in table_metadata:
                 last_all_changes_offset = offset
                 last_all_changes_timestamp = msg_timestamp
                 continue
@@ -469,12 +496,12 @@ def _discover_foreign_keys(db_conn: pyodbc.Connection,
     parent_schema, parent_table, child_columns, parent_columns,
     delete_action, update_action.
     """
-    table_fq_names = [f'[{c.target_db_table_schema.strip()}].[{c.target_db_table_name.strip()}]'
+    table_fq_names = [quote_fq_table_name(c.target_db_table_schema, c.target_db_table_name)
                       for c in replay_configs]
 
     # Build OBJECT_ID list for the WHERE clause
     object_id_checks = ' OR '.join(
-        [f"fk.parent_object_id = OBJECT_ID(?) OR fk.referenced_object_id = OBJECT_ID(?)"
+        ["fk.parent_object_id = OBJECT_ID(?) OR fk.referenced_object_id = OBJECT_ID(?)"
          for _ in table_fq_names]
     )
     params: List[str] = []
@@ -674,7 +701,7 @@ def run_redo_from_beginning_mode(opts: argparse.Namespace, replay_configs: List[
         cursor = db_conn.cursor()
         try:
             for config in replay_configs:
-                fq_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+                fq_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
                 if opts.table_redo_use_delete_statement:
                     logger.info(f"Deleting from table {fq_name}")
                     cursor.execute(f'DELETE FROM {fq_name};')

@@ -6,13 +6,12 @@ import logging
 import socket
 import time
 from types import TracebackType
-from typing import List, Dict, Tuple, Any, Generator, Optional, Set, Type
+from typing import TYPE_CHECKING, Any, Dict, Generator, List, Optional, Set, Tuple, Type
 
 import confluent_kafka.admin
 
 from . import constants, kafka_oauth
 
-from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .metric_reporting import accumulator
 
@@ -247,7 +246,7 @@ class KafkaClient(object):
                 time.sleep(0.1)
                 continue
 
-            if part_count == 1 and msg.offset() > last_offset:
+            if part_count == 1 and (msg.offset() or 0) > last_offset:
                 break
 
             if msg.error():
@@ -392,7 +391,7 @@ class KafkaClient(object):
             self._admin.poll(constants.KAFKA_OAUTH_CB_POLL_TIMEOUT)  # In case oauth token refresh is needed
         metadata = self._admin.list_topics(timeout=constants.KAFKA_REQUEST_TIMEOUT_SECS)
         if metadata is None:
-            raise Exception(f'Cluster metadata request to Kafka timed out')
+            raise Exception('Cluster metadata request to Kafka timed out')
         return metadata
 
     @staticmethod

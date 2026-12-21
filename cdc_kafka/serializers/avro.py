@@ -10,20 +10,20 @@ import logging
 import os
 import struct
 import time
-from typing import Tuple, TypeVar, Type, List, Any, Dict, Callable, Literal, Sequence, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Type, TypeVar
 
 import confluent_kafka.avro
 from avro.errors import AvroOutOfScaleException
 from avro.schema import Schema
 from bitarray import bitarray
 
-from . import SerializerAbstract, DeserializedMessage
 from .. import constants
 from ..metric_reporting.metrics import Metrics
 from ..options import str2bool
 from ..parsed_row import ParsedRow
 from ..progress_tracking import ProgressEntry
 from ..tracked_tables import TrackedTable
+from . import DeserializedMessage, SerializerAbstract
 
 logger = logging.getLogger(__name__)
 

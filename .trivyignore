@@ -1,0 +1,3 @@
+# setuptools is not present in the final image (the base image ships none; verified by searching the exported
+# filesystem and `pip list`), but Trivy still reports 70.3.0 with no file path. Revisit when Trivy is upgraded.
+CVE-2025-47273

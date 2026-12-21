@@ -2,11 +2,11 @@ import argparse
 import os
 from typing import Type, TypeVar
 
-from . import reporter_base
-from .. import kafka, constants
-from .metrics import Metrics
+from .. import constants, kafka
 from ..serializers import SerializerAbstract
 from ..serializers.avro import AvroSerializer
+from . import reporter_base
+from .metrics import Metrics
 
 KafkaReporterType = TypeVar('KafkaReporterType', bound='KafkaReporter')
 

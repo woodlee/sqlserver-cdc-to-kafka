@@ -1,9 +1,9 @@
 import logging
-from typing import List, Dict
+from typing import Any, Dict, List
 
 from tabulate import tabulate
 
-from . import kafka, constants, options
+from . import constants, kafka, options
 from .metric_reporting import accumulator
 
 logger = logging.getLogger(__name__)
@@ -14,7 +14,7 @@ def main() -> None:
 
     with kafka.KafkaClient(accumulator.NoopAccumulator(), opts.kafka_bootstrap_servers,
                            opts.extra_kafka_consumer_config, {}, disable_writing=True) as kafka_client:
-        display_table: List[List[str]] = []
+        display_table: List[List[Any]] = []
         consumed_count: int = 0
         table_headers = [
             "Topic",

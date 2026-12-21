@@ -1,11 +1,12 @@
 import argparse
 import json
 import os
+import re
 from typing import List
 
 from .logging_config import get_logger
 from .models import ReplayConfig
-from .modes import run_backfill_mode, run_follow_mode, run_redo_from_beginning_mode, run_redo_continue_mode
+from .modes import run_backfill_mode, run_follow_mode, run_redo_continue_mode, run_redo_from_beginning_mode
 
 logger = get_logger(__name__)
 
@@ -20,6 +21,19 @@ def main() -> None:
     p.add_argument('--topic-to-table-map',
                    default=os.environ.get('TOPIC_TO_TABLE_MAP'),
                    help='JSON mapping of topics to tables, e.g. {"topic1": {"schema": "dbo", "table": "Table1"}, ...}')
+    p.add_argument('--auto-topic-table-pattern',
+                   default=os.environ.get('AUTO_TOPIC_TABLE_PATTERN'),
+                   help='Regex with named capture group "table" (required) and optionally "schema" (defaults to "dbo") '
+                        'for deriving the target table from an incoming Kafka topic name in follow mode. '
+                        'When set, --topic-to-table-map is not required; every topic seen on the all-changes topic '
+                        'is applied automatically and an error is raised if the resolved table does not exist. '
+                        'Example: r".*\\.(?P<schema>[^.]+)\\.(?P<table>[^.]+)$"')
+    p.add_argument('--auto-table-overrides',
+                   default=os.environ.get('AUTO_TABLE_OVERRIDES'),
+                   help='JSON object keyed by topic name providing per-table overrides for auto mode. '
+                        'Recognized keys: "schema" (overrides the pattern-derived schema), '
+                        '"cols_to_not_sync", "primary_key_fields_override". '
+                        'Example: {"my.topic": {"cols_to_not_sync": "col1", "primary_key_fields_override": "id"}}')
     p.add_argument('--kafka-bootstrap-servers',
                    default=os.environ.get('KAFKA_BOOTSTRAP_SERVERS'))
     p.add_argument('--schema-registry-url',
@@ -32,8 +46,14 @@ def main() -> None:
                    default=os.environ.get('TARGET_DB_SERVER'))
     p.add_argument('--target-db-user',
                    default=os.environ.get('TARGET_DB_USER'))
-    p.add_argument('--target-db-password',
-                   default=os.environ.get('TARGET_DB_PASSWORD'))
+    # The password is deliberately not accepted as a CLI argument (visible in process listings). Supply it via the
+    # TARGET_DB_PASSWORD env var or a file (e.g. a mounted secret) named by --target-db-password-file.
+    p.add_argument('--target-db-password-file',
+                   default=os.environ.get('TARGET_DB_PASSWORD_FILE'),
+                   help='Path to a file containing the target DB password (alternative to TARGET_DB_PASSWORD env var).')
+    p.add_argument('--target-db-trust-server-certificate', action='store_true',
+                   default=os.environ.get('TARGET_DB_TRUST_SERVER_CERTIFICATE', '').lower() in ('1', 'true', 'yes'),
+                   help='Skip TLS certificate validation for the target DB connection. INSECURE: only for dev/test.')
     p.add_argument('--target-db-database',
                    default=os.environ.get('TARGET_DB_DATABASE'))
     p.add_argument('--target-db-table-schema',
@@ -104,6 +124,11 @@ def main() -> None:
 
     opts, _ = p.parse_known_args()
 
+    opts.target_db_password = os.environ.get('TARGET_DB_PASSWORD')
+    if opts.target_db_password_file:
+        with open(opts.target_db_password_file) as f:
+            opts.target_db_password = f.read().rstrip('\r\n')
+
     if not (opts.kafka_bootstrap_servers and opts.schema_registry_url and opts.target_db_server and
             opts.target_db_user and opts.target_db_password and opts.target_db_database):
         raise Exception('Arguments kafka_bootstrap_servers, schema_registry_url, target_db_server, '
@@ -121,7 +146,7 @@ def main() -> None:
             opts.replay_to = (lsn_part, int(cmd_id_part))
         except (ValueError, IndexError) as e:
             raise Exception(f'Invalid --replay-to format "{opts.replay_to}". '
-                            f'Expected "0x<lsn>:<command_id>", e.g. "0x00000035000172B00036:5". Error: {e}')
+                            f'Expected "0x<lsn>:<command_id>", e.g. "0x00000035000172B00036:5". Error: {e}') from e
     else:
         opts.replay_to = None
 
@@ -145,7 +170,28 @@ def main() -> None:
 
     replay_configs: List[ReplayConfig] = []
 
-    if opts.topic_to_table_map:
+    if opts.auto_topic_table_pattern:
+        if opts.mode != 'follow':
+            raise Exception('--auto-topic-table-pattern is only valid with --mode follow.')
+        if opts.topic_to_table_map or (opts.replay_topic and opts.target_db_table_schema
+                                       and opts.target_db_table_name):
+            raise Exception('--auto-topic-table-pattern cannot be combined with --topic-to-table-map '
+                            'or the single-table --replay-topic arguments.')
+        try:
+            compiled = re.compile(opts.auto_topic_table_pattern)
+        except re.error as e:
+            raise Exception(f'Invalid --auto-topic-table-pattern regex: {e}') from e
+        if 'table' not in compiled.groupindex:
+            raise Exception('--auto-topic-table-pattern must define a named capture group "table".')
+        opts.auto_topic_table_pattern = compiled
+        try:
+            opts.auto_table_overrides = json.loads(opts.auto_table_overrides or '{}')
+        except json.JSONDecodeError as e:
+            raise Exception(f'Invalid --auto-table-overrides JSON: {e}') from e
+        # replay_configs stays empty; tables are discovered lazily from the all-changes topic
+    elif opts.topic_to_table_map:
+        opts.auto_topic_table_pattern = None
+        opts.auto_table_overrides = {}
         topic_map = json.loads(opts.topic_to_table_map)
         for topic, table_info in topic_map.items():
             config = ReplayConfig(
@@ -157,6 +203,8 @@ def main() -> None:
             )
             replay_configs.append(config)
     elif opts.replay_topic and opts.target_db_table_schema and opts.target_db_table_name:
+        opts.auto_topic_table_pattern = None
+        opts.auto_table_overrides = {}
         config = ReplayConfig(
             replay_topic=opts.replay_topic,
             target_db_table_schema=opts.target_db_table_schema,
@@ -167,7 +215,7 @@ def main() -> None:
         replay_configs.append(config)
     else:
         raise Exception('Either --topic-to-table-map OR (--replay-topic, --target-db-table-schema, '
-                        'and --target-db-table-name) must be provided.')
+                        'and --target-db-table-name) OR --auto-topic-table-pattern must be provided.')
 
     logger.info(f"Starting CDC replayer in {opts.mode} mode with {len(replay_configs)} topic(s).")
 

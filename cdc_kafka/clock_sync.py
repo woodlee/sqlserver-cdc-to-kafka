@@ -3,7 +3,7 @@ import logging
 
 import pyodbc
 
-from . import sql_queries, constants, helpers
+from . import constants, helpers, sql_queries
 
 logger = logging.getLogger(__name__)
 

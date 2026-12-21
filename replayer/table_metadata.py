@@ -1,13 +1,13 @@
 import itertools
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import ctds
 import pyodbc
 
 from .logging_config import get_logger
 from .models import OrderedOperation, ReplayConfig
-from .utils import parse_sql_default
+from .utils import parse_sql_default, quote_fq_table_name, quote_identifier, sanitize_for_temp_table_name
 
 # Map SQL Server data types to pyodbc SQL type constants for setinputsizes().
 # This prevents implicit type conversions (CONVERT_IMPLICIT) in SQL Server execution plans—
@@ -101,12 +101,13 @@ class TableMetadata:
 
     def __init__(self, config: ReplayConfig, db_conn: ctds.Connection) -> None:
         self.config = config
-        self.fq_target_table_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+        self.fq_target_table_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
         self.cols_to_not_sync: set[str] = set([c.strip().lower() for c in config.cols_to_not_sync.split(',')])
         self.cols_to_not_sync.discard('')
 
         # Temp table names (set during create_temp_tables)
-        temp_table_base = f'#replayer_{config.target_db_table_schema.strip()}_{config.target_db_table_name.strip()}'
+        temp_table_base = (f'#replayer_{sanitize_for_temp_table_name(config.target_db_table_schema)}_'
+                           f'{sanitize_for_temp_table_name(config.target_db_table_name)}')
         self.delete_temp_table_name: str = temp_table_base + '_delete'
         self.merge_temp_table_name: str = temp_table_base + '_merge'
 
@@ -186,7 +187,7 @@ ORDER BY [ORDINAL_POSITION]
             rows = cursor.fetchall()
             self.identity_col_name: Optional[str] = rows and rows[0][0] or None
 
-    def convert_msg_to_row_values(self, msg_val: Dict[str, Any]) -> List[Any]:
+    def convert_msg_to_row_values(self, msg_val: Mapping[str, Any]) -> List[Any]:
         """Convert a Kafka message value dict to a list of database row values.
 
         Handles datetime conversion, varchar/nvarchar encoding, missing fields, and None values.
@@ -221,7 +222,7 @@ ORDER BY [ORDINAL_POSITION]
                 vals.append(msg_val[fl])
         return vals
 
-    def convert_msg_key_to_key_values(self, msg_key: Dict[str, Any]) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
+    def convert_msg_key_to_key_values(self, msg_key: Mapping[str, Any]) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
         key_for_python_hashing: List[Any] = []
         key_for_bcp: List[Any] = []
         for f in self.primary_key_field_names:
@@ -249,7 +250,11 @@ ORDER BY [ORDINAL_POSITION]
             for col_name, col_type, col_precision, col_is_nullable in self.pk_col_specs:
                 precision = f'({col_precision})' if col_precision is not None else ''
                 nullability = '' if col_is_nullable else 'NOT NULL'
-                delete_temp_table_col_specs.append(f'[{col_name}] {col_type}{precision} {nullability}')
+                delete_temp_table_col_specs.append(f'{quote_identifier(col_name)} {col_type}{precision} {nullability}')
+
+            pk_cols_sql = ', '.join(quote_identifier(c) for c in self.primary_key_field_names)
+            field_list_sql = ', '.join(quote_identifier(c) for c in self.field_names)
+            src_field_list_sql = ', '.join(f'src.{quote_identifier(c)}' for c in self.field_names)
 
             # Create merge temp table
             cursor.execute(f'DROP TABLE IF EXISTS {self.merge_temp_table_name};')
@@ -258,19 +263,19 @@ ORDER BY [ORDINAL_POSITION]
             cursor.execute(f'SELECT TOP 0 * INTO {self.merge_temp_table_name} FROM {self.fq_target_table_name} '
                            f'UNION ALL SELECT * FROM {self.fq_target_table_name} WHERE 1 <> 1;')
             for c in itertools.chain(self.cols_to_not_sync, self.computed_cols):
-                cursor.execute(f'ALTER TABLE {self.merge_temp_table_name} DROP COLUMN [{c}];')
+                cursor.execute(f'ALTER TABLE {self.merge_temp_table_name} DROP COLUMN {quote_identifier(c)};')
 
             # Create delete temp table
             cursor.execute(f'DROP TABLE IF EXISTS {self.delete_temp_table_name};')
             cursor.execute(f'''
 CREATE TABLE {self.delete_temp_table_name} (
     {",".join(delete_temp_table_col_specs)},
-    PRIMARY KEY ([{"], [".join(self.primary_key_field_names)}])
+    PRIMARY KEY ({pk_cols_sql})
 );
             ''')
 
             # Build DELETE statement
-            delete_join_predicates = ' AND '.join([f'tgt.[{c}] = dtt.[{c}]' for c in self.primary_key_field_names])
+            delete_join_predicates = ' AND '.join([f'tgt.{quote_identifier(c)} = dtt.{quote_identifier(c)}' for c in self.primary_key_field_names])
             self.delete_stmt = f'''
 DELETE tgt WITH (TABLOCK)
 FROM {self.fq_target_table_name} AS tgt
@@ -282,15 +287,15 @@ TRUNCATE TABLE {self.delete_temp_table_name};
             # Build MERGE statement
             set_identity_insert = f'SET IDENTITY_INSERT {self.fq_target_table_name} ON; ' \
                 if self.identity_col_name else ''
-            merge_match_predicates = ' AND '.join([f'tgt.[{c}] = src.[{c}]' for c in self.primary_key_field_names])
+            merge_match_predicates = ' AND '.join([f'tgt.{quote_identifier(c)} = src.{quote_identifier(c)}' for c in self.primary_key_field_names])
 
             if set(self.field_names) == set(self.primary_key_field_names):
                 # If all the table cols are in the PK, only an insert is needed:
                 self.merge_stmt = f'''
 {set_identity_insert}
 
-INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ([{'], ['.join(self.field_names)}])
-SELECT src.[{'], src.['.join(self.field_names)}]
+INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ({field_list_sql})
+SELECT {src_field_list_sql}
 FROM {self.merge_temp_table_name} AS src WITH (TABLOCK)
 WHERE NOT EXISTS (
   SELECT 1 FROM {self.fq_target_table_name} AS tgt
@@ -304,12 +309,12 @@ TRUNCATE TABLE {self.merge_temp_table_name};
 {set_identity_insert}
 
 UPDATE tgt
-SET {", ".join([f'[{x}] = src.[{x}]' for x in self.field_names if x not in self.primary_key_field_names and x != self.identity_col_name])}
+SET {", ".join([f'{quote_identifier(x)} = src.{quote_identifier(x)}' for x in self.field_names if x not in self.primary_key_field_names and x != self.identity_col_name])}
 FROM {self.fq_target_table_name} AS tgt WITH (TABLOCK)
 INNER JOIN {self.merge_temp_table_name} AS src WITH (TABLOCK) ON ({merge_match_predicates});
 
-INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ([{'], ['.join(self.field_names)}])
-SELECT src.[{'], src.['.join(self.field_names)}]
+INSERT INTO {self.fq_target_table_name} WITH (TABLOCK) ({field_list_sql})
+SELECT {src_field_list_sql}
 FROM {self.merge_temp_table_name} AS src WITH (TABLOCK)
 WHERE NOT EXISTS (
   SELECT 1 FROM {self.fq_target_table_name} AS tgt
@@ -337,7 +342,7 @@ class FollowModeTableMetadata:
                  allowed_extra_message_values: Optional[set] = None) -> None:
         """Initialize with a pyodbc connection."""
         self.config = config
-        self.fq_target_table_name = f'[{config.target_db_table_schema.strip()}].[{config.target_db_table_name.strip()}]'
+        self.fq_target_table_name = quote_fq_table_name(config.target_db_table_schema, config.target_db_table_name)
         self.cols_to_not_sync: set[str] = set([c.strip().lower() for c in config.cols_to_not_sync.split(',')])
         self.cols_to_not_sync.discard('')
 
@@ -404,7 +409,7 @@ ORDER BY [ORDINAL_POSITION]
             self._col_pyodbc_type: Dict[str, Optional[tuple]] = {}
             self._all_db_col_names_lower: set[str] = set()
 
-            for col_name, col_type, char_max_len, num_precision, num_scale, dt_precision, col_is_nullable, col_default in cursor.fetchall():
+            for col_name, col_type, char_max_len, num_precision, num_scale, dt_precision, _col_is_nullable, col_default in cursor.fetchall():
                 self._all_db_col_names_lower.add(col_name.lower())
                 if col_name.lower() in self.cols_to_not_sync or col_name.lower() in self.computed_cols:
                     continue
@@ -427,11 +432,16 @@ ORDER BY [ORDINAL_POSITION]
         finally:
             cursor.close()
 
+        if not self._all_db_col_names_lower:
+            raise Exception(
+                f'Table {self.fq_target_table_name} does not exist or has no columns in the target database.')
+
         # Build parameterized INSERT statement for 'Insert' CDC operations (pyodbc uses ? placeholders)
         set_identity_insert = f'SET IDENTITY_INSERT {self.fq_target_table_name} ON; ' \
             if self.identity_col_name else ''
+        field_list_sql = ', '.join(quote_identifier(c) for c in self.field_names)
         self.insert_stmt = f'''
-{set_identity_insert}INSERT INTO {self.fq_target_table_name} ([{'], ['.join(self.field_names)}])
+{set_identity_insert}INSERT INTO {self.fq_target_table_name} ({field_list_sql})
 VALUES ({', '.join(['?' for _ in self.field_names])})
 '''
 
@@ -440,9 +450,9 @@ VALUES ({', '.join(['?' for _ in self.field_names])})
         self._non_pk_fields = [f for f in self.field_names
                               if f not in self.primary_key_field_names and f != self.identity_col_name]
         if self._non_pk_fields:
-            set_clause = ', '.join([f'[{f}] = ?' for f in self._non_pk_fields])
-            where_clause = ' AND '.join([f'[{pk}] = ?' for pk in self.primary_key_field_names])
-            self.update_stmt = f'''
+            set_clause = ', '.join([f'{quote_identifier(f)} = ?' for f in self._non_pk_fields])
+            where_clause = ' AND '.join([f'{quote_identifier(pk)} = ?' for pk in self.primary_key_field_names])
+            self.update_stmt: Optional[str] = f'''
 UPDATE {self.fq_target_table_name}
 SET {set_clause}
 WHERE {where_clause}
@@ -451,7 +461,7 @@ WHERE {where_clause}
             # Table consists entirely of PK columns — UPDATE would have an empty SET clause.
             # Any update is a no-op; callers must check for None before executing.
             self.update_stmt = None
-        single_delete_where_predicates = ' AND '.join([f'[{c}] = ?' for c in self.primary_key_field_names])
+        single_delete_where_predicates = ' AND '.join([f'{quote_identifier(c)} = ?' for c in self.primary_key_field_names])
         self.single_delete_stmt = f'DELETE FROM {self.fq_target_table_name} WHERE {single_delete_where_predicates}'
 
         # Pre-compute setinputsizes arrays for each statement type to avoid CONVERT_IMPLICIT
@@ -462,7 +472,7 @@ WHERE {where_clause}
 
         logger.info(f"Follow mode: initialized table metadata for {self.fq_target_table_name}")
 
-    def convert_msg_to_row_values(self, msg_val: Dict[str, Any]) -> List[Any]:
+    def convert_msg_to_row_values(self, msg_val: Mapping[str, Any]) -> List[Any]:
         """Convert a Kafka message value dict to a list of database row values.
 
         Handles datetime conversion, missing fields, and None values.
@@ -541,7 +551,7 @@ WHERE {where_clause}
         return tuple(non_pk_vals + pk_vals)
 
     def build_dynamic_update(self, row_values: List[Any], updated_fields: List[str]) \
-            -> Tuple[str, Tuple[Any, ...], List[Optional[tuple]]]:
+            -> Tuple[Optional[str], Tuple[Any, ...], List[Optional[tuple]]]:
         """Build a targeted UPDATE statement that only updates the specified fields.
 
         This reduces index maintenance overhead by only updating columns that actually changed,
@@ -569,8 +579,8 @@ WHERE {where_clause}
             return self.update_stmt, self.build_update_params(row_values), self.update_input_sizes
 
         # Build SET clause with only changed fields
-        set_clause = ', '.join([f'[{f}] = ?' for f in fields_to_update])
-        where_clause = ' AND '.join([f'[{pk}] = ?' for pk in self.primary_key_field_names])
+        set_clause = ', '.join([f'{quote_identifier(f)} = ?' for f in fields_to_update])
+        where_clause = ' AND '.join([f'{quote_identifier(pk)} = ?' for pk in self.primary_key_field_names])
 
         stmt = f'''
 UPDATE {self.fq_target_table_name}

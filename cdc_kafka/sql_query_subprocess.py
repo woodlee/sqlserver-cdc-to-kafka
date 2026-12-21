@@ -1,13 +1,13 @@
 import collections
 import datetime
 import logging
-import threading
 import queue
 import re
 import struct
+import threading
 import time
 from types import TracebackType
-from typing import Any, Tuple, Dict, Optional, NamedTuple, List, Sequence, Type, Callable
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple, Type
 
 import pyodbc
 
