@@ -109,9 +109,9 @@ def check_schema_compatibility(
     schema_name, table_name = fq_name.split('.')
 
     source_key_cols = sorted([c for c in source_columns if c.primary_key_ordinal is not None],
-                             key=lambda c: c.primary_key_ordinal)
+                             key=lambda c: c.primary_key_ordinal or 0)
     target_key_cols = sorted([c for c in target_columns if c.primary_key_ordinal is not None],
-                             key=lambda c: c.primary_key_ordinal)
+                             key=lambda c: c.primary_key_ordinal or 0)
 
     source_key_fields = []
     for c in source_key_cols:
@@ -129,8 +129,8 @@ def check_schema_compatibility(
         warnings.append(f'Key schema would change for topic {topic_name}')
         return False, warnings
 
-    source_value_cols = sorted(source_columns, key=lambda c: c.change_table_ordinal)
-    target_value_cols = sorted(target_columns, key=lambda c: c.change_table_ordinal)
+    source_value_cols = sorted(source_columns, key=lambda c: c.change_table_ordinal or 0)
+    target_value_cols = sorted(target_columns, key=lambda c: c.change_table_ordinal or 0)
 
     source_value_field_names = [c.column_name for c in source_value_cols]
     target_value_field_names = [c.column_name for c in target_value_cols]
@@ -192,8 +192,8 @@ def register_new_schemas(
     schema_registry = confluent_kafka.avro.CachedSchemaRegistryClient(schema_registry_url)
 
     target_key_cols = sorted([c for c in target_columns if c.primary_key_ordinal is not None],
-                             key=lambda c: c.primary_key_ordinal)
-    target_value_cols = sorted(target_columns, key=lambda c: c.change_table_ordinal)
+                             key=lambda c: c.primary_key_ordinal or 0)
+    target_value_cols = sorted(target_columns, key=lambda c: c.change_table_ordinal or 0)
     target_value_field_names = [c.column_name for c in target_value_cols]
 
     key_fields = [schema_generator.get_record_field_schema(
@@ -318,6 +318,7 @@ def build_transfer_plans(
         prior_change_index = change_progress_entry.change_index if change_progress_entry else None
         prior_snapshot_index = snapshot_progress_entry.snapshot_index if snapshot_progress_entry else None
 
+        new_change_index: Optional[ChangeIndex]
         if override_change_index is not None:
             new_change_index = override_change_index
         else:
@@ -325,6 +326,7 @@ def build_transfer_plans(
             if new_change_index is None:
                 warnings.append(f'Could not determine max LSN for target capture instance {target_ci.capture_instance_name}')
 
+        new_snapshot_progress: Optional[Any]
         needs_new_snapshot = snapshot_needs_redo(src_cols, tgt_cols, schema_generator, fq_name)
         if needs_new_snapshot:
             snapshot_action = 'RESET (schema change requires new snapshot)'

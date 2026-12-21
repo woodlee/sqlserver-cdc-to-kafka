@@ -36,7 +36,7 @@ def flush_ordered_operations(db_conn: Any, progress_tracker: ProgressTracker,
 
     try:
         i = 0
-        batched_insert_us, single_insert_us, delete_us, update_us = 0, 0, 0, 0
+        batched_insert_us, single_insert_us, delete_us, update_us = 0.0, 0.0, 0.0, 0.0
         batched_insert_count, single_insert_count, delete_count, update_count, merge_update_count = 0, 0, 0, 0, 0
         single_insert_by_table: Dict[str, List[float]] = {}
         while i < len(ops):

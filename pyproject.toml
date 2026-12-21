@@ -57,7 +57,7 @@ warn_unused_configs = true
 disallow_untyped_defs = false
 check_untyped_defs = true
 ignore_missing_imports = true
-files = ["cdc_kafka"]
+files = ["cdc_kafka", "replayer", "transfer_ownership.py"]
 
 [tool.vulture]
 paths = ["cdc_kafka"]

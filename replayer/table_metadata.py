@@ -1,6 +1,6 @@
 import itertools
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import ctds
 import pyodbc
@@ -187,7 +187,7 @@ ORDER BY [ORDINAL_POSITION]
             rows = cursor.fetchall()
             self.identity_col_name: Optional[str] = rows and rows[0][0] or None
 
-    def convert_msg_to_row_values(self, msg_val: Dict[str, Any]) -> List[Any]:
+    def convert_msg_to_row_values(self, msg_val: Mapping[str, Any]) -> List[Any]:
         """Convert a Kafka message value dict to a list of database row values.
 
         Handles datetime conversion, varchar/nvarchar encoding, missing fields, and None values.
@@ -222,7 +222,7 @@ ORDER BY [ORDINAL_POSITION]
                 vals.append(msg_val[fl])
         return vals
 
-    def convert_msg_key_to_key_values(self, msg_key: Dict[str, Any]) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
+    def convert_msg_key_to_key_values(self, msg_key: Mapping[str, Any]) -> Tuple[Tuple[Any, ...], Tuple[Any, ...]]:
         key_for_python_hashing: List[Any] = []
         key_for_bcp: List[Any] = []
         for f in self.primary_key_field_names:
@@ -452,7 +452,7 @@ VALUES ({', '.join(['?' for _ in self.field_names])})
         if self._non_pk_fields:
             set_clause = ', '.join([f'{quote_identifier(f)} = ?' for f in self._non_pk_fields])
             where_clause = ' AND '.join([f'{quote_identifier(pk)} = ?' for pk in self.primary_key_field_names])
-            self.update_stmt = f'''
+            self.update_stmt: Optional[str] = f'''
 UPDATE {self.fq_target_table_name}
 SET {set_clause}
 WHERE {where_clause}
@@ -472,7 +472,7 @@ WHERE {where_clause}
 
         logger.info(f"Follow mode: initialized table metadata for {self.fq_target_table_name}")
 
-    def convert_msg_to_row_values(self, msg_val: Dict[str, Any]) -> List[Any]:
+    def convert_msg_to_row_values(self, msg_val: Mapping[str, Any]) -> List[Any]:
         """Convert a Kafka message value dict to a list of database row values.
 
         Handles datetime conversion, missing fields, and None values.
@@ -551,7 +551,7 @@ WHERE {where_clause}
         return tuple(non_pk_vals + pk_vals)
 
     def build_dynamic_update(self, row_values: List[Any], updated_fields: List[str]) \
-            -> Tuple[str, Tuple[Any, ...], List[Optional[tuple]]]:
+            -> Tuple[Optional[str], Tuple[Any, ...], List[Optional[tuple]]]:
         """Build a targeted UPDATE statement that only updates the specified fields.
 
         This reduces index maintenance overhead by only updating columns that actually changed,

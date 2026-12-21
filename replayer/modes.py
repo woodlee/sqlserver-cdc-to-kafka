@@ -398,16 +398,16 @@ def run_follow_mode(opts: argparse.Namespace, replay_configs: List[ReplayConfig]
 
             if original_topic not in table_metadata:
                 if opts.auto_topic_table_pattern is not None and original_topic not in _auto_skipped_topics:
-                    config = _resolve_auto_topic_config(original_topic, opts)
-                    if config is None:
+                    auto_config = _resolve_auto_topic_config(original_topic, opts)
+                    if auto_config is None:
                         logger.warning(f'Auto mode: topic "{original_topic}" did not match '
                                        f'--auto-topic-table-pattern, skipping all messages from it')
                         _auto_skipped_topics.add(original_topic)
                     else:
                         logger.info(f'Auto mode: first message for topic "{original_topic}", initializing '
-                                    f'metadata for [{config.target_db_table_schema}].[{config.target_db_table_name}]')
+                                    f'metadata for [{auto_config.target_db_table_schema}].[{auto_config.target_db_table_name}]')
                         table_metadata[original_topic] = FollowModeTableMetadata(
-                            config, db_conn, allowed_extra_message_values=opts.allowed_extra_message_values)
+                            auto_config, db_conn, allowed_extra_message_values=opts.allowed_extra_message_values)
             if original_topic not in table_metadata:
                 last_all_changes_offset = offset
                 last_all_changes_timestamp = msg_timestamp

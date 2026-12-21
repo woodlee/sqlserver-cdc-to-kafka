@@ -10,7 +10,7 @@ import traceback
 from datetime import datetime
 from multiprocessing.sharedctypes import Synchronized
 from multiprocessing.synchronize import Event as EventClass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 import _tds
 import ctds
@@ -148,8 +148,8 @@ def replay_worker(config: ReplayConfig, opts: argparse.Namespace, stop_event: Ev
                 retries = 0  # retries because schema registry calls very occasionally fail
                 while True:
                     try:
-                        msg_key = CaseInsensitiveDict(
-                            avro_deserializer(raw_key, SerializationContext(topic, MessageField.KEY)))
+                        msg_key = CaseInsensitiveDict(cast(
+                            Dict[str, Any], avro_deserializer(raw_key, SerializationContext(topic, MessageField.KEY))))
                         assert isinstance(msg_key, CaseInsensitiveDict)
                         break
                     except Exception as e:
@@ -165,8 +165,8 @@ def replay_worker(config: ReplayConfig, opts: argparse.Namespace, stop_event: Ev
                 retries = 0  # retries because schema registry calls very occasionally fail
                 while True:
                     try:
-                        msg_val = CaseInsensitiveDict(
-                            avro_deserializer(raw_val, SerializationContext(topic, MessageField.VALUE)))
+                        msg_val = CaseInsensitiveDict(cast(
+                            Dict[str, Any], avro_deserializer(raw_val, SerializationContext(topic, MessageField.VALUE))))
                         assert isinstance(msg_val, CaseInsensitiveDict)
                         break
                     except Exception as e:
