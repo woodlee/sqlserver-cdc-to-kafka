@@ -247,7 +247,7 @@ class KafkaClient(object):
                 time.sleep(0.1)
                 continue
 
-            if part_count == 1 and msg.offset() > last_offset:
+            if part_count == 1 and (msg.offset() or 0) > last_offset:
                 break
 
             if msg.error():

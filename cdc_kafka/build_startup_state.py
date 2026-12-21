@@ -125,7 +125,8 @@ def determine_start_points_and_finalize_tables(
 
             fq_change_table_name = helpers.get_fq_change_table_name(table.capture_instance_name)
 
-            if changes_progress and changes_progress.is_pre_version_4_4_0_change_progress_entry:
+            if (changes_progress and changes_progress.change_index
+                    and changes_progress.is_pre_version_4_4_0_change_progress_entry):
                 # This condition is expected to occur only once per topic upon initial transition from progress messages
                 # written by CDC-to-Kafka versions < 4.4.0 to versions >= 4.4.0, when the __$command_id was first taken
                 # into account:

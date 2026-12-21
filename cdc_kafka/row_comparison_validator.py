@@ -206,7 +206,7 @@ def consume_and_compare(
 
         for tp in offset_results:
             if tp.offset < 0:
-                tp.offset = confluent_kafka.OFFSET_BEGINNING
+                tp.offset = confluent_kafka.OFFSET_BEGINNING  # type: ignore[misc]  # stubs mark offset ClassVar
         consumer.assign(offset_results)
 
         change_row_idx = 0
@@ -237,9 +237,11 @@ def consume_and_compare(
 
             if msg.error():
                 # noinspection PyProtectedMember
-                if (msg.error().code() == confluent_kafka.KafkaError._PARTITION_EOF
-                        and msg.partition() is not None):
-                    finished_parts[msg.partition()] = True
+                msg_error = msg.error()
+                msg_partition = msg.partition()
+                if (msg_error is not None and msg_error.code() == confluent_kafka.KafkaError._PARTITION_EOF
+                        and msg_partition is not None):
+                    finished_parts[msg_partition] = True
                     if all(finished_parts):
                         remaining = len(change_rows) - change_row_idx
                         if remaining <= 1000 and not eof_retried:
